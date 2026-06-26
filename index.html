@@ -56,6 +56,13 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {CSS2DRenderer,CSS2DObject} from 'three/addons/renderers/CSS2DRenderer.js';
 
+window.addEventListener('error', ev => {
+  console.error('[MF3D] Uncaught error:', ev.message, ev.filename, ev.lineno);
+});
+window.addEventListener('unhandledrejection', ev => {
+  console.error('[MF3D] Unhandled promise rejection:', ev.reason);
+});
+
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0a1628);
 scene.fog = new THREE.FogExp2(0x0a1628, 0.018);
@@ -99,7 +106,7 @@ const controls = new OrbitControls(activeCam, renderer.domElement);
 controls.enableDamping=true;
 controls.dampingFactor=0.08;
 controls.target.set(0,0,0);
-controls.mouseButtons={LEFT:THREE.Orbit.ROTATE,MIDDLE:THREE.Orbit.DOLLY,RIGHT:THREE.Orbit.PAN};
+controls.mouseButtons={LEFT:THREE.MOUSE.ROTATE,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.PAN};
 
 const gridMain = new THREE.GridHelper(50,50,0x1a3a5c,0x0d1f33);
 scene.add(gridMain);
@@ -377,21 +384,30 @@ function setCamera(cam){
   controls.update();
 }
 
-document.getElementById('btnTop').onclick=()=>{
+const btnTop = document.getElementById('btnTop');
+const btnIso = document.getElementById('btnIso');
+const btnWalk = document.getElementById('btnWalk');
+const btnReset = document.getElementById('btnReset');
+
+if (!btnTop || !btnIso || !btnWalk || !btnReset) {
+  throw new Error('[MF3D] Required control buttons not found in DOM');
+}
+
+btnTop.onclick = () => {
   setCamera(orthoCam);
   orthoCam.position.set(0,35,0);
   controls.target.set(0,0,0);
 };
-document.getElementById('btnIso').onclick=()=>{
+btnIso.onclick = () => {
   setCamera(isoCam);
   isoCam.position.set(18,14,18);
 };
-document.getElementById('btnWalk').onclick=()=>{
+btnWalk.onclick = () => {
   setCamera(perspCam);
   perspCam.position.set(0,3,12);
   perspCam.lookAt(0,0,0);
 };
-document.getElementById('btnReset').onclick=()=>{
+btnReset.onclick = () => {
   setCamera(orthoCam);
   orthoCam.position.set(0,30,0);
   controls.target.set(0,0,0);
@@ -399,6 +415,9 @@ document.getElementById('btnReset').onclick=()=>{
 };
 
 const tooltip=document.getElementById('tooltip');
+if (!tooltip) {
+  throw new Error('[MF3D] Tooltip element not found in DOM');
+}
 const raycaster=new THREE.Raycaster();
 const mouse=new THREE.Vector2();
 
@@ -406,13 +425,21 @@ renderer.domElement.addEventListener('mousemove',ev=>{
   mouse.x=(ev.clientX/window.innerWidth)*2-1;
   mouse.y=-(ev.clientY/window.innerHeight)*2+1;
   raycaster.setFromCamera(mouse,activeCam);
-  const intersects=raycaster.intersectObjects(scene.children,true);
-  if(intersects.length){
-    tooltip.style.display='block';
-    tooltip.style.left=(ev.clientX+12)+'px';
-    tooltip.style.top=(ev.clientY-30)+'px';
-    tooltip.textContent=intersects[0].object.userData.tip||'';
-  } else {
+  try {
+    const intersects=raycaster.intersectObjects(scene.children,true);
+    const tip = intersects.length && intersects[0].object.userData
+      ? intersects[0].object.userData.tip
+      : null;
+    if(tip){
+      tooltip.style.display='block';
+      tooltip.style.left=(ev.clientX+12)+'px';
+      tooltip.style.top=(ev.clientY-30)+'px';
+      tooltip.textContent=tip;
+    } else {
+      tooltip.style.display='none';
+    }
+  } catch(err) {
+    console.error('[MF3D] Raycaster error:', err);
     tooltip.style.display='none';
   }
 });
@@ -424,6 +451,7 @@ rooms.forEach((rm,i)=>{
 window.addEventListener('resize',()=>{
   const w=window.innerWidth, h=window.innerHeight;
   perspCam.aspect=w/h; perspCam.updateProjectionMatrix();
+  isoCam.aspect=w/h; isoCam.updateProjectionMatrix();
   const s=20;
   orthoCam.left=-s; orthoCam.right=s; orthoCam.top=s; orthoCam.bottom=-s;
   orthoCam.updateProjectionMatrix();
@@ -433,9 +461,13 @@ window.addEventListener('resize',()=>{
 
 function animate(){
   requestAnimationFrame(animate);
-  controls.update();
-  renderer.render(scene,activeCam);
-  labelRenderer.render(scene,activeCam);
+  try {
+    controls.update();
+    renderer.render(scene,activeCam);
+    labelRenderer.render(scene,activeCam);
+  } catch(err) {
+    console.error('[MF3D] Render loop error:', err);
+  }
 }
 animate();
 </script>
